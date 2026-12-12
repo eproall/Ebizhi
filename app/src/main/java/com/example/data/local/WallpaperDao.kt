@@ -1,0 +1,44 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.example.data.model.MAX_API_HISTORY
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface FavoriteDao {
+    @Query("SELECT * FROM favorites ORDER BY createdAt DESC")
+    fun getAllFavorites(): Flow<List<FavoriteWallpaperEntity>>
+
+    @Query("SELECT imageUrl FROM favorites")
+    fun getFavoriteUrls(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFavorite(item: FavoriteWallpaperEntity)
+
+    @Query("DELETE FROM favorites WHERE imageUrl = :imageUrl")
+    suspend fun deleteFavoriteByUrl(imageUrl: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE imageUrl = :imageUrl)")
+    suspend fun exists(imageUrl: String): Boolean
+}
+
+@Dao
+interface ApiHistoryDao {
+    @Query("SELECT * FROM api_history ORDER BY lastUsedAt DESC")
+    fun getAllHistory(): Flow<List<ApiHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHistory(entry: ApiHistoryEntity)
+
+    @Query("DELETE FROM api_history WHERE url = :url")
+    suspend fun deleteByUrl(url: String)
+
+    @Query("DELETE FROM api_history")
+    suspend fun clearAll()
+
+    @Query("DELETE FROM api_history WHERE url NOT IN (SELECT url FROM api_history ORDER BY lastUsedAt DESC LIMIT :limit)")
+    suspend fun trimToLimit(limit: Int = MAX_API_HISTORY)
+}

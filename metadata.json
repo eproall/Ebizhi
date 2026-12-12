@@ -1,0 +1,6 @@
+{
+  "name": "拾光壁纸",
+  "description": "高清随机壁纸浏览、收藏、原图下载与桌面锁屏壁纸设置应用，支持自定义图片API与主题切换。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,341 @@
+package com.example.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.FavoritesScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MineScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.WallpaperDetailScreen
+import com.example.ui.theme.ShiguangWallpaperTheme
+import com.example.ui.viewmodel.WallpaperViewModel
+import kotlinx.coroutines.launch
+
+object Routes {
+    const val HOME = "home"
+    const val MINE = "mine"
+    const val DETAIL = "detail"
+    const val FAVORITES = "favorites"
+    const val SETTINGS = "settings"
+    const val ABOUT = "about"
+}
+
+@Composable
+fun WallpaperApp(
+    viewModel: WallpaperViewModel = viewModel()
+) {
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val homeState by viewModel.homeState.collectAsStateWithLifecycle()
+    val activeApiUrl by viewModel.activeApiUrl.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val favoriteUrls by viewModel.favoriteUrls.collectAsStateWithLifecycle()
+    val apiHistory by viewModel.apiHistory.collectAsStateWithLifecycle()
+    val selectedWallpaper by viewModel.selectedWallpaper.collectAsStateWithLifecycle()
+    val isDownloading by viewModel.isDownloading.collectAsStateWithLifecycle()
+    val isSettingWallpaper by viewModel.isSettingWallpaper.collectAsStateWithLifecycle()
+
+    val navController = rememberNavController()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val showTopLevelNav = currentRoute == Routes.HOME || currentRoute == Routes.MINE
+
+    ShiguangWallpaperTheme(themeMode = themeMode) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavigationRail = maxWidth >= 600.dp
+
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                contentWindowInsets = if (currentRoute == Routes.DETAIL) {
+                    WindowInsets(0, 0, 0, 0)
+                } else {
+                    WindowInsets.safeDrawing
+                },
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = if (currentRoute == Routes.DETAIL) {
+                            Modifier.navigationBarsPadding()
+                        } else {
+                            Modifier
+                        }
+                    )
+                },
+                bottomBar = {
+                    if (showTopLevelNav && !useNavigationRail) {
+                        NavigationBar(
+                            windowInsets = WindowInsets.navigationBars,
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 3.dp
+                        ) {
+                            val currentDestination = navBackStackEntry?.destination
+                            NavigationBarItem(
+                                selected = currentDestination?.hierarchy?.any { it.route == Routes.HOME } == true,
+                                onClick = {
+                                    navController.navigate(Routes.HOME) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    val selected = currentDestination?.hierarchy?.any { it.route == Routes.HOME } == true
+                                    Icon(
+                                        imageVector = if (selected) Icons.Filled.Home else Icons.Outlined.Home,
+                                        contentDescription = "首页"
+                                    )
+                                },
+                                label = { Text("首页") },
+                                modifier = Modifier.testTag("nav_home_tab")
+                            )
+                            NavigationBarItem(
+                                selected = currentDestination?.hierarchy?.any { it.route == Routes.MINE } == true,
+                                onClick = {
+                                    navController.navigate(Routes.MINE) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    val selected = currentDestination?.hierarchy?.any { it.route == Routes.MINE } == true
+                                    Icon(
+                                        imageVector = if (selected) Icons.Filled.Person else Icons.Outlined.Person,
+                                        contentDescription = "我的"
+                                    )
+                                },
+                                label = { Text("我的") },
+                                modifier = Modifier.testTag("nav_mine_tab")
+                            )
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (showTopLevelNav && useNavigationRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            val currentDestination = navBackStackEntry?.destination
+                            NavigationRailItem(
+                                selected = currentDestination?.hierarchy?.any { it.route == Routes.HOME } == true,
+                                onClick = {
+                                    navController.navigate(Routes.HOME) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    val selected = currentDestination?.hierarchy?.any { it.route == Routes.HOME } == true
+                                    Icon(
+                                        imageVector = if (selected) Icons.Filled.Home else Icons.Outlined.Home,
+                                        contentDescription = "首页"
+                                    )
+                                },
+                                label = { Text("首页") },
+                                modifier = Modifier.testTag("rail_home_tab")
+                            )
+                            NavigationRailItem(
+                                selected = currentDestination?.hierarchy?.any { it.route == Routes.MINE } == true,
+                                onClick = {
+                                    navController.navigate(Routes.MINE) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    val selected = currentDestination?.hierarchy?.any { it.route == Routes.MINE } == true
+                                    Icon(
+                                        imageVector = if (selected) Icons.Filled.Person else Icons.Outlined.Person,
+                                        contentDescription = "我的"
+                                    )
+                                },
+                                label = { Text("我的") },
+                                modifier = Modifier.testTag("rail_mine_tab")
+                            )
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = Routes.HOME
+                        ) {
+                            composable(Routes.HOME) {
+                                HomeScreen(
+                                    homeState = homeState,
+                                    activeApiUrl = activeApiUrl,
+                                    favoriteUrls = favoriteUrls,
+                                    imageLoader = viewModel.imageLoader,
+                                    onWallpaperClick = { item ->
+                                        viewModel.selectWallpaper(item)
+                                        navController.navigate(Routes.DETAIL)
+                                    },
+                                    onToggleFavorite = { item ->
+                                        viewModel.toggleFavorite(item)
+                                    },
+                                    onDimensionsResolved = { url, w, h ->
+                                        viewModel.updateItemDimensions(url, w, h)
+                                    },
+                                    onPreviousPage = { viewModel.goToPreviousPage() },
+                                    onNextPage = { viewModel.goToNextPage() },
+                                    onJumpToPage = { page -> viewModel.jumpToPage(page) },
+                                    onRefreshPage = { viewModel.refreshCurrentPage() },
+                                    onOpenApiSettings = {
+                                        navController.navigate(Routes.SETTINGS)
+                                    },
+                                    modifier = if (useNavigationRail) Modifier.statusBarsPadding() else Modifier
+                                )
+                            }
+
+                            composable(Routes.MINE) {
+                                MineScreen(
+                                    favoritesCount = favorites.size,
+                                    themeMode = themeMode,
+                                    activeApiUrl = activeApiUrl,
+                                    onOpenFavorites = { navController.navigate(Routes.FAVORITES) },
+                                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                                    onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                                    modifier = if (useNavigationRail) Modifier.statusBarsPadding() else Modifier
+                                )
+                            }
+
+                            composable(Routes.DETAIL) {
+                                val current = selectedWallpaper
+                                WallpaperDetailScreen(
+                                    wallpaper = current,
+                                    isFavorite = current != null && current.imageUrl in favoriteUrls,
+                                    isDownloading = isDownloading,
+                                    isSettingWallpaper = isSettingWallpaper,
+                                    imageLoader = viewModel.imageLoader,
+                                    onBack = { navController.popBackStack() },
+                                    onToggleFavorite = { item -> viewModel.toggleFavorite(item) },
+                                    onDownloadOriginal = { item -> viewModel.downloadWallpaper(item) },
+                                    onSetWallpaper = { item, target ->
+                                        viewModel.setWallpaper(item, target)
+                                    },
+                                    onDimensionsResolved = { url, w, h ->
+                                        viewModel.updateItemDimensions(url, w, h)
+                                    },
+                                    onShowMessage = { msg ->
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(msg)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(Routes.FAVORITES) {
+                                FavoritesScreen(
+                                    favorites = favorites,
+                                    imageLoader = viewModel.imageLoader,
+                                    onBack = { navController.popBackStack() },
+                                    onWallpaperClick = { item ->
+                                        viewModel.selectWallpaper(item)
+                                        navController.navigate(Routes.DETAIL)
+                                    },
+                                    onToggleFavorite = { item -> viewModel.toggleFavorite(item) },
+                                    onBrowseHome = {
+                                        navController.navigate(Routes.HOME) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(Routes.SETTINGS) {
+                                SettingsScreen(
+                                    themeMode = themeMode,
+                                    activeApiUrl = activeApiUrl,
+                                    apiHistory = apiHistory,
+                                    onBack = { navController.popBackStack() },
+                                    onSelectTheme = { mode -> viewModel.setThemeMode(mode) },
+                                    onApplyApiUrl = { url -> viewModel.applyApiUrl(url) },
+                                    onDeleteHistoryItem = { url -> viewModel.deleteApiHistory(url) },
+                                    onClearHistory = { viewModel.clearApiHistory() }
+                                )
+                            }
+
+                            composable(Routes.ABOUT) {
+                                AboutScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onShowMessage = { msg ->
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(msg)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
