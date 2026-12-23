@@ -155,7 +155,7 @@ class WallpaperRepository(
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/拾光壁纸")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/神鬼在世")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
@@ -176,11 +176,11 @@ class WallpaperRepository(
                     resolver.delete(uri, null, null)
                     throw e
                 }
-                "已保存原图至 相册/拾光壁纸/$fileName"
+                "已保存原图至 相册/神鬼在世/$fileName"
             } else {
                 @Suppress("DEPRECATION")
                 val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-                val targetDir = File(picturesDir, "拾光壁纸").apply {
+                val targetDir = File(picturesDir, "神鬼在世").apply {
                     if (!exists()) mkdirs()
                 }
                 val targetFile = File(targetDir, fileName)

@@ -6,7 +6,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
@@ -115,54 +129,133 @@ fun WallpaperApp(
                 },
                 bottomBar = {
                     if (showTopLevelNav && !useNavigationRail) {
-                        NavigationBar(
-                            windowInsets = WindowInsets.navigationBars,
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 3.dp
+                        val currentDestination = navBackStackEntry?.destination
+                        val isHomeSelected = currentDestination?.hierarchy?.any { it.route == Routes.HOME } == true
+                        val isMineSelected = currentDestination?.hierarchy?.any { it.route == Routes.MINE } == true
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp
                         ) {
-                            val currentDestination = navBackStackEntry?.destination
-                            NavigationBarItem(
-                                selected = currentDestination?.hierarchy?.any { it.route == Routes.HOME } == true,
-                                onClick = {
-                                    navController.navigate(Routes.HOME) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
+                            Box(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isHomeSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                navController.navigate(Routes.HOME) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            }
+                                            .testTag("nav_home_tab")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isHomeSelected) Icons.Filled.Home else Icons.Outlined.Home,
+                                                contentDescription = "首页",
+                                                tint = if (isHomeSelected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "首页",
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = if (isHomeSelected) FontWeight.SemiBold else FontWeight.Medium
+                                                ),
+                                                color = if (isHomeSelected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1
+                                            )
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
                                     }
-                                },
-                                icon = {
-                                    val selected = currentDestination?.hierarchy?.any { it.route == Routes.HOME } == true
-                                    Icon(
-                                        imageVector = if (selected) Icons.Filled.Home else Icons.Outlined.Home,
-                                        contentDescription = "首页"
-                                    )
-                                },
-                                label = { Text("首页") },
-                                modifier = Modifier.testTag("nav_home_tab")
-                            )
-                            NavigationBarItem(
-                                selected = currentDestination?.hierarchy?.any { it.route == Routes.MINE } == true,
-                                onClick = {
-                                    navController.navigate(Routes.MINE) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
+
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isMineSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                navController.navigate(Routes.MINE) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            }
+                                            .testTag("nav_mine_tab")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isMineSelected) Icons.Filled.Person else Icons.Outlined.Person,
+                                                contentDescription = "我的",
+                                                tint = if (isMineSelected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "我的",
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = if (isMineSelected) FontWeight.SemiBold else FontWeight.Medium
+                                                ),
+                                                color = if (isMineSelected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1
+                                            )
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
                                     }
-                                },
-                                icon = {
-                                    val selected = currentDestination?.hierarchy?.any { it.route == Routes.MINE } == true
-                                    Icon(
-                                        imageVector = if (selected) Icons.Filled.Person else Icons.Outlined.Person,
-                                        contentDescription = "我的"
-                                    )
-                                },
-                                label = { Text("我的") },
-                                modifier = Modifier.testTag("nav_mine_tab")
-                            )
+                                }
+                            }
                         }
                     }
                 }

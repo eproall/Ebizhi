@@ -117,7 +117,7 @@ fun MineScreen(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_wallpaper_logo),
-                                contentDescription = "拾光壁纸图标",
+                                contentDescription = "神鬼在世图标",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(44.dp)
@@ -125,7 +125,7 @@ fun MineScreen(
                             )
                             Column {
                                 Text(
-                                    text = "拾光壁纸",
+                                    text = "神鬼在世",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = Color.White
                                 )

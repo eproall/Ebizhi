@@ -109,7 +109,7 @@ fun AboutScreen(
 
                 Image(
                     painter = painterResource(id = R.drawable.ic_wallpaper_logo),
-                    contentDescription = "拾光壁纸图标",
+                    contentDescription = "神鬼在世图标",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(88.dp)

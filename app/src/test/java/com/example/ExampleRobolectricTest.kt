@@ -29,7 +29,7 @@ class ExampleRobolectricTest {
     @Test
     fun `read app name and author metadata from context`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("拾光壁纸", context.getString(R.string.app_name))
+        assertEquals("神鬼在世", context.getString(R.string.app_name))
         assertEquals("eproall", context.getString(R.string.about_author_value))
         assertEquals("https://eproall.us.ci", context.getString(R.string.about_website_url))
     }

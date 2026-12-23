@@ -110,86 +110,12 @@ fun HomeScreen(
         }
     }
 
-    val apiHost = remember(activeApiUrl) {
-        runCatching { Uri.parse(activeApiUrl).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "自定义图源"
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 10.dp)
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Editorial Home Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "拾光壁纸",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onOpenApiSettings)
-                            .testTag("home_api_chip"),
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Tune,
-                                contentDescription = "切换图源",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = apiHost,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "每页 $PAGE_SIZE 张",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            FilledTonalIconButton(
-                onClick = onRefreshPage,
-                enabled = !homeState.isLoading,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("home_refresh_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "刷新当前页"
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         AnimatedVisibility(
             visible = homeState.isLoading && homeState.currentItems.isNotEmpty(),
@@ -286,9 +212,9 @@ fun HomeScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             state = gridState,
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(top = 2.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("home_wallpaper_grid")
@@ -328,7 +254,8 @@ fun HomeScreen(
             onPreviousClick = onPreviousPage,
             onNextClick = onNextPage,
             onPageIndicatorClick = { showPageJumpDialog = true },
-            modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
+            onRefreshClick = onRefreshPage,
+            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
         )
     }
 
