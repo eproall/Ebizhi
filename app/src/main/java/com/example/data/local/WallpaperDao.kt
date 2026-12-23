@@ -18,11 +18,32 @@ interface FavoriteDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFavorite(item: FavoriteWallpaperEntity)
 
+    @Query("SELECT * FROM favorites WHERE imageUrl = :imageUrl LIMIT 1")
+    suspend fun getFavoriteByUrl(imageUrl: String): FavoriteWallpaperEntity?
+
     @Query("DELETE FROM favorites WHERE imageUrl = :imageUrl")
     suspend fun deleteFavoriteByUrl(imageUrl: String)
 
     @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE imageUrl = :imageUrl)")
     suspend fun exists(imageUrl: String): Boolean
+
+    @Query(
+        """
+        UPDATE favorites
+        SET width = CASE WHEN :width > 0 THEN :width ELSE width END,
+            height = CASE WHEN :height > 0 THEN :height ELSE height END,
+            format = CASE WHEN :format != '' THEN :format ELSE format END,
+            fileSizeBytes = CASE WHEN :fileSizeBytes > 0 THEN :fileSizeBytes ELSE fileSizeBytes END
+        WHERE imageUrl = :imageUrl
+        """
+    )
+    suspend fun updateMetadata(
+        imageUrl: String,
+        width: Int,
+        height: Int,
+        format: String,
+        fileSizeBytes: Long
+    )
 }
 
 @Dao

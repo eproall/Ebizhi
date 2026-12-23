@@ -32,6 +32,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.WallpaperItem
 
@@ -59,6 +62,10 @@ fun WallpaperGridCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val loadUrl = item.displayUrl
+    var isLoading by remember(loadUrl) { mutableStateOf(true) }
+    var isError by remember(loadUrl) { mutableStateOf(false) }
+
     val heartTint by animateColorAsState(
         targetValue = if (isFavorite) MaterialTheme.colorScheme.secondary else Color.White,
         label = "favoriteTint"
@@ -76,51 +83,63 @@ fun WallpaperGridCard(
         tonalElevation = 2.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(item.imageUrl)
-                    .crossfade(true)
-                    .build(),
+            AsyncImage(
+                model = remember(context, loadUrl) {
+                    ImageRequest.Builder(context)
+                        .data(loadUrl)
+                        .crossfade(true)
+                        .build()
+                },
                 imageLoader = imageLoader,
                 contentDescription = "壁纸 ${item.dimensionLabel}",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                loading = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(26.dp),
-                            strokeWidth = 2.5.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                onLoading = {
+                    isLoading = true
+                    isError = false
                 },
-                error = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.BrokenImage,
-                            contentDescription = "图片加载失败",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
+                onError = {
+                    isLoading = false
+                    isError = true
                 },
                 onSuccess = { success ->
+                    isLoading = false
+                    isError = false
                     val drawable = success.result.drawable
                     if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
                         onDimensionsResolved(drawable.intrinsicWidth, drawable.intrinsicHeight)
                     }
                 }
             )
+
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.5.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            } else if (isError) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.BrokenImage,
+                        contentDescription = "图片加载失败",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
 
             // Bottom subtle gradient scrim so dimension pill is always readable
             Box(
@@ -165,7 +184,7 @@ fun WallpaperGridCard(
                 }
             }
 
-            // Bottom-right dimension badge (required: 右下角显示图片尺寸)
+            // Bottom-right dimension badge
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

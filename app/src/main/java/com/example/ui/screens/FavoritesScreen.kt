@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -27,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,13 +46,37 @@ import com.example.ui.components.WallpaperGridCard
 @Composable
 fun FavoritesScreen(
     favorites: List<WallpaperItem>,
+    pendingScrollToUrl: String?,
     imageLoader: ImageLoader,
     onBack: () -> Unit,
     onWallpaperClick: (WallpaperItem) -> Unit,
     onToggleFavorite: (WallpaperItem) -> Unit,
+    onDimensionsResolved: (String, Int, Int) -> Unit,
+    onScrollTargetConsumed: () -> Unit,
     onBrowseHome: () -> Unit
 ) {
+    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(pendingScrollToUrl, favorites) {
+        val targetUrl = pendingScrollToUrl ?: return@LaunchedEffect
+        val targetIndex = favorites.indexOfFirst { it.imageUrl == targetUrl }
+        if (targetIndex >= 0) {
+            val layoutInfo = gridState.layoutInfo
+            val visibleInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            val isFullyVisible = visibleInfo != null &&
+                visibleInfo.offset.y >= layoutInfo.viewportStartOffset &&
+                (visibleInfo.offset.y + visibleInfo.size.height) <= layoutInfo.viewportEndOffset
+            if (!isFullyVisible) {
+                gridState.scrollToItem(targetIndex)
+            }
+            onScrollTargetConsumed()
+        } else {
+            onScrollTargetConsumed()
+        }
+    }
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -71,6 +98,7 @@ fun FavoritesScreen(
                         )
                     }
                 },
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 )
@@ -128,6 +156,7 @@ fun FavoritesScreen(
                 val columns = if (maxWidth >= 600.dp) 3 else 2
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
+                    state = gridState,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -145,7 +174,9 @@ fun FavoritesScreen(
                             imageLoader = imageLoader,
                             onClick = { onWallpaperClick(item) },
                             onToggleFavorite = { onToggleFavorite(item) },
-                            onDimensionsResolved = { _, _ -> }
+                            onDimensionsResolved = { w, h ->
+                                onDimensionsResolved(item.imageUrl, w, h)
+                            }
                         )
                     }
                 }

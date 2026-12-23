@@ -4,12 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -70,13 +69,22 @@ fun WallpaperApp(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val favoriteUrls by viewModel.favoriteUrls.collectAsStateWithLifecycle()
     val apiHistory by viewModel.apiHistory.collectAsStateWithLifecycle()
-    val selectedWallpaper by viewModel.selectedWallpaper.collectAsStateWithLifecycle()
+    val viewerState by viewModel.viewerState.collectAsStateWithLifecycle()
+    val pendingHomeScrollUrl by viewModel.pendingHomeScrollUrl.collectAsStateWithLifecycle()
+    val pendingFavoritesScrollUrl by viewModel.pendingFavoritesScrollUrl.collectAsStateWithLifecycle()
     val isDownloading by viewModel.isDownloading.collectAsStateWithLifecycle()
     val isSettingWallpaper by viewModel.isSettingWallpaper.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    val showMessage: (String) -> Unit = { message ->
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
@@ -101,14 +109,9 @@ fun WallpaperApp(
                     WindowInsets.safeDrawing
                 },
                 snackbarHost = {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = if (currentRoute == Routes.DETAIL) {
-                            Modifier.navigationBarsPadding()
-                        } else {
-                            Modifier
-                        }
-                    )
+                    if (currentRoute != Routes.DETAIL) {
+                        SnackbarHost(hostState = snackbarHostState)
+                    }
                 },
                 bottomBar = {
                     if (showTopLevelNav && !useNavigationRail) {
@@ -168,6 +171,7 @@ fun WallpaperApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
                 ) {
                     if (showTopLevelNav && useNavigationRail) {
                         NavigationRail(
@@ -229,9 +233,10 @@ fun WallpaperApp(
                                     homeState = homeState,
                                     activeApiUrl = activeApiUrl,
                                     favoriteUrls = favoriteUrls,
+                                    pendingScrollToUrl = pendingHomeScrollUrl,
                                     imageLoader = viewModel.imageLoader,
                                     onWallpaperClick = { item ->
-                                        viewModel.selectWallpaper(item)
+                                        viewModel.openWallpaperFromHome(item)
                                         navController.navigate(Routes.DETAIL)
                                     },
                                     onToggleFavorite = { item ->
@@ -240,14 +245,16 @@ fun WallpaperApp(
                                     onDimensionsResolved = { url, w, h ->
                                         viewModel.updateItemDimensions(url, w, h)
                                     },
+                                    onScrollTargetConsumed = {
+                                        viewModel.consumePendingHomeScrollUrl()
+                                    },
                                     onPreviousPage = { viewModel.goToPreviousPage() },
                                     onNextPage = { viewModel.goToNextPage() },
                                     onJumpToPage = { page -> viewModel.jumpToPage(page) },
                                     onRefreshPage = { viewModel.refreshCurrentPage() },
                                     onOpenApiSettings = {
                                         navController.navigate(Routes.SETTINGS)
-                                    },
-                                    modifier = if (useNavigationRail) Modifier.statusBarsPadding() else Modifier
+                                    }
                                 )
                             }
 
@@ -258,20 +265,25 @@ fun WallpaperApp(
                                     activeApiUrl = activeApiUrl,
                                     onOpenFavorites = { navController.navigate(Routes.FAVORITES) },
                                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                                    onOpenAbout = { navController.navigate(Routes.ABOUT) },
-                                    modifier = if (useNavigationRail) Modifier.statusBarsPadding() else Modifier
+                                    onOpenAbout = { navController.navigate(Routes.ABOUT) }
                                 )
                             }
 
                             composable(Routes.DETAIL) {
-                                val current = selectedWallpaper
                                 WallpaperDetailScreen(
-                                    wallpaper = current,
-                                    isFavorite = current != null && current.imageUrl in favoriteUrls,
+                                    viewerState = viewerState,
+                                    favoriteUrls = favoriteUrls,
                                     isDownloading = isDownloading,
                                     isSettingWallpaper = isSettingWallpaper,
                                     imageLoader = viewModel.imageLoader,
-                                    onBack = { navController.popBackStack() },
+                                    snackbarHostState = snackbarHostState,
+                                    onCurrentPageChanged = { index ->
+                                        viewModel.onViewerPageChanged(index)
+                                    },
+                                    onBack = {
+                                        viewModel.markReturnScrollTarget()
+                                        navController.popBackStack()
+                                    },
                                     onToggleFavorite = { item -> viewModel.toggleFavorite(item) },
                                     onDownloadOriginal = { item -> viewModel.downloadWallpaper(item) },
                                     onSetWallpaper = { item, target ->
@@ -280,24 +292,27 @@ fun WallpaperApp(
                                     onDimensionsResolved = { url, w, h ->
                                         viewModel.updateItemDimensions(url, w, h)
                                     },
-                                    onShowMessage = { msg ->
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar(msg)
-                                        }
-                                    }
+                                    onShowMessage = showMessage
                                 )
                             }
 
                             composable(Routes.FAVORITES) {
                                 FavoritesScreen(
                                     favorites = favorites,
+                                    pendingScrollToUrl = pendingFavoritesScrollUrl,
                                     imageLoader = viewModel.imageLoader,
                                     onBack = { navController.popBackStack() },
                                     onWallpaperClick = { item ->
-                                        viewModel.selectWallpaper(item)
+                                        viewModel.openWallpaperFromFavorites(item)
                                         navController.navigate(Routes.DETAIL)
                                     },
                                     onToggleFavorite = { item -> viewModel.toggleFavorite(item) },
+                                    onDimensionsResolved = { url, w, h ->
+                                        viewModel.updateItemDimensions(url, w, h)
+                                    },
+                                    onScrollTargetConsumed = {
+                                        viewModel.consumePendingFavoritesScrollUrl()
+                                    },
                                     onBrowseHome = {
                                         navController.navigate(Routes.HOME) {
                                             popUpTo(navController.graph.findStartDestination().id) {
@@ -325,11 +340,7 @@ fun WallpaperApp(
                             composable(Routes.ABOUT) {
                                 AboutScreen(
                                     onBack = { navController.popBackStack() },
-                                    onShowMessage = { msg ->
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar(msg)
-                                        }
-                                    }
+                                    onShowMessage = showMessage
                                 )
                             }
                         }

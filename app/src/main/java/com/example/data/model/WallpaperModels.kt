@@ -32,8 +32,12 @@ data class WallpaperItem(
     val format: String = "",
     val fileSizeBytes: Long = 0L,
     val sourceApi: String = "",
-    val title: String = ""
+    val title: String = "",
+    val localBackupUri: String = ""
 ) {
+    val displayUrl: String
+        get() = localBackupUri.ifBlank { imageUrl }
+
     val dimensionLabel: String
         get() = if (width > 0 && height > 0) "${width}×${height}" else "高清原图"
 
@@ -56,3 +60,8 @@ data class PageFetchResult(
     val items: List<WallpaperItem>,
     val knownTotalPages: Int? = null
 )
+
+enum class ViewerSource {
+    HOME,
+    FAVORITES
+}

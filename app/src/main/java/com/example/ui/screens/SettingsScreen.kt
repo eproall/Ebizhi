@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,10 +85,13 @@ fun SettingsScreen(
 ) {
     val focusManager = LocalFocusManager.current
     var apiInput by rememberSaveable { mutableStateOf(activeApiUrl) }
+    var isInputDirty by rememberSaveable { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeApiUrl) {
-        apiInput = activeApiUrl
+        if (!isInputDirty) {
+            apiInput = activeApiUrl
+        }
     }
 
     val timeFormatter = remember {
@@ -95,6 +99,7 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -116,6 +121,7 @@ fun SettingsScreen(
                         )
                     }
                 },
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 )
@@ -210,7 +216,10 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 TextButton(
-                                    onClick = { apiInput = DEFAULT_WALLPAPER_API },
+                                    onClick = {
+                                        apiInput = DEFAULT_WALLPAPER_API
+                                        isInputDirty = apiInput != activeApiUrl
+                                    },
                                     modifier = Modifier.testTag("api_reset_default_button")
                                 ) {
                                     Text("恢复默认")
@@ -219,7 +228,10 @@ fun SettingsScreen(
 
                             OutlinedTextField(
                                 value = apiInput,
-                                onValueChange = { apiInput = it },
+                                onValueChange = {
+                                    apiInput = it
+                                    isInputDirty = true
+                                },
                                 label = { Text("输入图片 API 地址") },
                                 placeholder = { Text(DEFAULT_WALLPAPER_API) },
                                 leadingIcon = {
@@ -231,7 +243,10 @@ fun SettingsScreen(
                                 trailingIcon = {
                                     if (apiInput.isNotEmpty()) {
                                         IconButton(
-                                            onClick = { apiInput = "" },
+                                            onClick = {
+                                                apiInput = ""
+                                                isInputDirty = true
+                                            },
                                             modifier = Modifier.testTag("api_clear_input_button")
                                         ) {
                                             Icon(
@@ -249,6 +264,7 @@ fun SettingsScreen(
                                 keyboardActions = KeyboardActions(
                                     onDone = {
                                         focusManager.clearFocus()
+                                        isInputDirty = false
                                         onApplyApiUrl(apiInput)
                                     }
                                 ),
@@ -267,6 +283,7 @@ fun SettingsScreen(
                                     onClick = {
                                         focusManager.clearFocus()
                                         apiInput = DEFAULT_WALLPAPER_API
+                                        isInputDirty = false
                                         onApplyApiUrl(DEFAULT_WALLPAPER_API)
                                     },
                                     shape = RoundedCornerShape(14.dp),
@@ -281,6 +298,7 @@ fun SettingsScreen(
                                 Button(
                                     onClick = {
                                         focusManager.clearFocus()
+                                        isInputDirty = false
                                         onApplyApiUrl(apiInput)
                                     },
                                     enabled = apiInput.isNotBlank(),
@@ -361,6 +379,7 @@ fun SettingsScreen(
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
                                     apiInput = entry.url
+                                    isInputDirty = false
                                     onApplyApiUrl(entry.url)
                                 }
                                 .testTag("api_history_item"),

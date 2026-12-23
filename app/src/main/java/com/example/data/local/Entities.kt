@@ -1,8 +1,10 @@
 package com.example.data.local
 
+import android.net.Uri
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.data.model.WallpaperItem
+import java.io.File
 
 @Entity(tableName = "favorites")
 data class FavoriteWallpaperEntity(
@@ -14,30 +16,40 @@ data class FavoriteWallpaperEntity(
     val fileSizeBytes: Long,
     val sourceApi: String,
     val title: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val localBackupPath: String = ""
 ) {
-    fun toDomain(): WallpaperItem = WallpaperItem(
-        id = id,
-        imageUrl = imageUrl,
-        width = width,
-        height = height,
-        format = format,
-        fileSizeBytes = fileSizeBytes,
-        sourceApi = sourceApi,
-        title = title
-    )
+    fun toDomain(): WallpaperItem {
+        val resolvedBackupUri = localBackupPath
+            .takeIf { it.isNotBlank() && File(it).exists() }
+            ?.let { Uri.fromFile(File(it)).toString() }
+            .orEmpty()
+        return WallpaperItem(
+            id = id,
+            imageUrl = imageUrl,
+            width = width,
+            height = height,
+            format = format,
+            fileSizeBytes = fileSizeBytes,
+            sourceApi = sourceApi,
+            title = title,
+            localBackupUri = resolvedBackupUri
+        )
+    }
 
     companion object {
-        fun fromDomain(item: WallpaperItem): FavoriteWallpaperEntity = FavoriteWallpaperEntity(
-            imageUrl = item.imageUrl,
-            id = item.id,
-            width = item.width,
-            height = item.height,
-            format = item.format,
-            fileSizeBytes = item.fileSizeBytes,
-            sourceApi = item.sourceApi,
-            title = item.title
-        )
+        fun fromDomain(item: WallpaperItem, localBackupPath: String = ""): FavoriteWallpaperEntity =
+            FavoriteWallpaperEntity(
+                imageUrl = item.imageUrl,
+                id = item.id,
+                width = item.width,
+                height = item.height,
+                format = item.format,
+                fileSizeBytes = item.fileSizeBytes,
+                sourceApi = item.sourceApi,
+                title = item.title,
+                localBackupPath = localBackupPath
+            )
     }
 }
 

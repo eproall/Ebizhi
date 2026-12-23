@@ -9,10 +9,12 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.PreferencesManager
 import com.example.data.model.DEFAULT_WALLPAPER_API
 import com.example.data.model.ThemeMode
+import com.example.data.model.ViewerSource
 import com.example.data.model.WallpaperItem
 import com.example.data.model.WallpaperTarget
 import com.example.data.remote.WallpaperApiClient
 import com.example.data.repository.WallpaperRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 data class HomeFeedUiState(
     val currentPage: Int = 1,
@@ -43,6 +46,18 @@ data class HomeFeedUiState(
 
     val canGoNext: Boolean
         get() = !isLoading && (knownTotalPages == null || currentPage < knownTotalPages)
+}
+
+data class WallpaperViewerState(
+    val source: ViewerSource = ViewerSource.HOME,
+    val items: List<WallpaperItem> = emptyList(),
+    val initialIndex: Int = 0,
+    val currentIndex: Int = 0,
+    val originPage: Int = 1,
+    val sessionId: Long = 0L
+) {
+    val currentWallpaper: WallpaperItem?
+        get() = items.getOrNull(currentIndex)
 }
 
 class WallpaperViewModel(application: Application) : AndroidViewModel(application) {
@@ -95,8 +110,14 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
     private val _homeState = MutableStateFlow(HomeFeedUiState(isLoading = true))
     val homeState: StateFlow<HomeFeedUiState> = _homeState.asStateFlow()
 
-    private val _selectedWallpaper = MutableStateFlow<WallpaperItem?>(null)
-    val selectedWallpaper: StateFlow<WallpaperItem?> = _selectedWallpaper.asStateFlow()
+    private val _viewerState = MutableStateFlow(WallpaperViewerState())
+    val viewerState: StateFlow<WallpaperViewerState> = _viewerState.asStateFlow()
+
+    private val _pendingHomeScrollUrl = MutableStateFlow<String?>(null)
+    val pendingHomeScrollUrl: StateFlow<String?> = _pendingHomeScrollUrl.asStateFlow()
+
+    private val _pendingFavoritesScrollUrl = MutableStateFlow<String?>(null)
+    val pendingFavoritesScrollUrl: StateFlow<String?> = _pendingFavoritesScrollUrl.asStateFlow()
 
     private val _isDownloading = MutableStateFlow(false)
     val isDownloading: StateFlow<Boolean> = _isDownloading.asStateFlow()
@@ -108,11 +129,16 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
     val messages = _messages.asSharedFlow()
 
     private var fetchJob: Job? = null
+    private var fetchRequestId: Long = 0L
+    private var userChangedApi = false
+    private var nextViewerSessionId: Long = 1L
 
     init {
         viewModelScope.launch {
             repository.ensureInitialHistorySeeded()
+            if (userChangedApi) return@launch
             val initialApi = repository.activeApiUrl.first()
+            if (userChangedApi) return@launch
             loadPageInternal(apiUrl = initialApi, page = 1, forceRefresh = true)
         }
     }
@@ -135,8 +161,11 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
         if (page < 1) return
         val cached = _homeState.value.pagesCache[page]
         if (!cached.isNullOrEmpty()) {
+            // Cancel any in-flight request so it cannot jump the user away from the selected cached page.
+            fetchJob?.cancel()
+            fetchRequestId++
             _homeState.update {
-                it.copy(currentPage = page, errorMessage = null)
+                it.copy(currentPage = page, isLoading = false, errorMessage = null)
             }
         } else {
             loadPageInternal(activeApiUrl.value, page = page, forceRefresh = false)
@@ -150,6 +179,7 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun loadPageInternal(apiUrl: String, page: Int, forceRefresh: Boolean) {
         fetchJob?.cancel()
+        val requestId = ++fetchRequestId
         fetchJob = viewModelScope.launch {
             _homeState.update {
                 it.copy(
@@ -160,55 +190,139 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
 
-            val result = repository.fetchWallpaperPage(apiUrl, page)
-            result.onSuccess { fetched ->
-                _homeState.update { prev ->
-                    val updatedMap = prev.pagesCache.toMutableMap().apply {
-                        put(page, fetched.items)
+            try {
+                val result = repository.fetchWallpaperPage(apiUrl, page)
+                if (requestId != fetchRequestId) return@launch
+                result.onSuccess { fetched ->
+                    _homeState.update { prev ->
+                        val updatedMap = prev.pagesCache.toMutableMap().apply {
+                            put(page, fetched.items)
+                            if (size > MAX_CACHED_PAGES) {
+                                val keysToDrop = keys
+                                    .filter { it != page }
+                                    .sortedByDescending { abs(it - page) }
+                                    .take(size - MAX_CACHED_PAGES)
+                                keysToDrop.forEach { remove(it) }
+                            }
+                        }
+                        prev.copy(
+                            currentPage = page,
+                            knownTotalPages = fetched.knownTotalPages ?: prev.knownTotalPages,
+                            pagesCache = updatedMap,
+                            isLoading = false,
+                            errorMessage = null
+                        )
                     }
-                    prev.copy(
-                        currentPage = page,
-                        knownTotalPages = fetched.knownTotalPages ?: prev.knownTotalPages,
-                        pagesCache = updatedMap,
-                        isLoading = false,
-                        errorMessage = null
-                    )
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    _homeState.update { prev ->
+                        prev.copy(
+                            isLoading = false,
+                            errorMessage = err.message ?: "加载壁纸失败，请检查网络或 API 地址"
+                        )
+                    }
                 }
-            }.onFailure { err ->
-                _homeState.update { prev ->
-                    prev.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "加载壁纸失败，请检查网络或 API 地址"
-                    )
-                }
+            } catch (ce: CancellationException) {
+                throw ce
             }
         }
     }
 
     fun updateItemDimensions(imageUrl: String, width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
+
+        // Update only pages that actually contain an item missing dimensions to avoid unnecessary copies.
         _homeState.update { state ->
+            var changed = false
             val updatedCache = state.pagesCache.mapValues { (_, list) ->
-                list.map { item ->
+                var listChanged = false
+                val newList = list.map { item ->
                     if (item.imageUrl == imageUrl && (item.width <= 0 || item.height <= 0)) {
+                        listChanged = true
                         item.copy(width = width, height = height)
                     } else {
                         item
                     }
                 }
+                if (listChanged) {
+                    changed = true
+                    newList
+                } else {
+                    list
+                }
             }
-            state.copy(pagesCache = updatedCache)
+            if (changed) state.copy(pagesCache = updatedCache) else state
         }
-        val currentSelected = _selectedWallpaper.value
-        if (currentSelected != null && currentSelected.imageUrl == imageUrl &&
-            (currentSelected.width <= 0 || currentSelected.height <= 0)
-        ) {
-            _selectedWallpaper.value = currentSelected.copy(width = width, height = height)
+
+        _viewerState.update { viewer ->
+            val idx = viewer.items.indexOfFirst { it.imageUrl == imageUrl }
+            if (idx == -1) return@update viewer
+            val existing = viewer.items[idx]
+            if (existing.width > 0 && existing.height > 0) return@update viewer
+            val updatedItems = viewer.items.toMutableList().apply {
+                this[idx] = existing.copy(width = width, height = height)
+            }
+            viewer.copy(items = updatedItems)
+        }
+
+        if (imageUrl in favoriteUrls.value) {
+            viewModelScope.launch {
+                repository.updateFavoriteMetadata(imageUrl, width, height)
+            }
         }
     }
 
-    fun selectWallpaper(item: WallpaperItem) {
-        _selectedWallpaper.value = item
+    fun openWallpaperFromHome(item: WallpaperItem) {
+        val state = _homeState.value
+        val items = state.currentItems.ifEmpty { listOf(item) }
+        val index = items.indexOfFirst { it.imageUrl == item.imageUrl }.coerceAtLeast(0)
+        _viewerState.value = WallpaperViewerState(
+            source = ViewerSource.HOME,
+            items = items,
+            initialIndex = index,
+            currentIndex = index,
+            originPage = state.currentPage,
+            sessionId = nextViewerSessionId++
+        )
+    }
+
+    fun openWallpaperFromFavorites(item: WallpaperItem) {
+        val items = favorites.value.ifEmpty { listOf(item) }
+        val index = items.indexOfFirst { it.imageUrl == item.imageUrl }.coerceAtLeast(0)
+        _viewerState.value = WallpaperViewerState(
+            source = ViewerSource.FAVORITES,
+            items = items,
+            initialIndex = index,
+            currentIndex = index,
+            sessionId = nextViewerSessionId++
+        )
+    }
+
+    fun onViewerPageChanged(index: Int) {
+        _viewerState.update { viewer ->
+            if (index !in viewer.items.indices || viewer.currentIndex == index) {
+                viewer
+            } else {
+                viewer.copy(currentIndex = index)
+            }
+        }
+    }
+
+    fun markReturnScrollTarget() {
+        val viewer = _viewerState.value
+        val currentUrl = viewer.currentWallpaper?.imageUrl ?: return
+        when (viewer.source) {
+            ViewerSource.HOME -> _pendingHomeScrollUrl.value = currentUrl
+            ViewerSource.FAVORITES -> _pendingFavoritesScrollUrl.value = currentUrl
+        }
+    }
+
+    fun consumePendingHomeScrollUrl() {
+        _pendingHomeScrollUrl.value = null
+    }
+
+    fun consumePendingFavoritesScrollUrl() {
+        _pendingFavoritesScrollUrl.value = null
     }
 
     fun toggleFavorite(item: WallpaperItem) {
@@ -256,6 +370,8 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val result = repository.applyApiUrl(url)
             result.onSuccess { normalized ->
+                userChangedApi = true
+                _pendingHomeScrollUrl.value = null
                 _homeState.value = HomeFeedUiState(isLoading = true)
                 loadPageInternal(normalized, page = 1, forceRefresh = true)
                 _messages.emit("已应用图源并刷新首页")
@@ -278,5 +394,15 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
             repository.clearApiHistory()
             _messages.emit("已清空历史记录")
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        imageLoader.shutdown()
+        apiClient.shutdown()
+    }
+
+    companion object {
+        private const val MAX_CACHED_PAGES = 20
     }
 }

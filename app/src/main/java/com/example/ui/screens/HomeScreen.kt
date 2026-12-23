@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Tune
@@ -36,6 +39,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,9 +54,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
+import com.example.data.model.PAGE_SIZE
 import com.example.data.model.WallpaperItem
 import com.example.ui.components.PaginationBar
 import com.example.ui.components.WallpaperGridCard
@@ -63,10 +70,12 @@ fun HomeScreen(
     homeState: HomeFeedUiState,
     activeApiUrl: String,
     favoriteUrls: Set<String>,
+    pendingScrollToUrl: String?,
     imageLoader: ImageLoader,
     onWallpaperClick: (WallpaperItem) -> Unit,
     onToggleFavorite: (WallpaperItem) -> Unit,
     onDimensionsResolved: (String, Int, Int) -> Unit,
+    onScrollTargetConsumed: () -> Unit,
     onPreviousPage: () -> Unit,
     onNextPage: () -> Unit,
     onJumpToPage: (Int) -> Unit,
@@ -78,8 +87,26 @@ fun HomeScreen(
     var showPageJumpDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(homeState.currentPage) {
-        if (gridState.firstVisibleItemIndex > 0) {
+        if (pendingScrollToUrl == null &&
+            (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0)
+        ) {
             gridState.scrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(pendingScrollToUrl, homeState.currentItems) {
+        val targetUrl = pendingScrollToUrl ?: return@LaunchedEffect
+        val targetIndex = homeState.currentItems.indexOfFirst { it.imageUrl == targetUrl }
+        if (targetIndex >= 0) {
+            val layoutInfo = gridState.layoutInfo
+            val visibleInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            val isFullyVisible = visibleInfo != null &&
+                visibleInfo.offset.y >= layoutInfo.viewportStartOffset &&
+                (visibleInfo.offset.y + visibleInfo.size.height) <= layoutInfo.viewportEndOffset
+            if (!isFullyVisible) {
+                gridState.scrollToItem(targetIndex)
+            }
+            onScrollTargetConsumed()
         }
     }
 
@@ -141,7 +168,7 @@ fun HomeScreen(
                     }
 
                     Text(
-                        text = "每页 10 张",
+                        text = "每页 $PAGE_SIZE 张",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -268,7 +295,7 @@ fun HomeScreen(
                         ) {
                             items(
                                 items = homeState.currentItems,
-                                key = { it.id }
+                                key = { "${it.id}|${it.imageUrl}" }
                             ) { item ->
                                 WallpaperGridCard(
                                     item = item,
@@ -291,7 +318,7 @@ fun HomeScreen(
             }
         }
 
-        // Pagination controls (前一页 / 后一页 / 共几页)
+        // Pagination controls
         PaginationBar(
             currentPage = homeState.currentPage,
             totalPages = homeState.displayTotalPages,
@@ -306,75 +333,139 @@ fun HomeScreen(
     }
 
     if (showPageJumpDialog) {
-        val total = homeState.displayTotalPages
-        AlertDialog(
-            onDismissRequest = { showPageJumpDialog = false },
-            title = {
+        PageJumpDialog(
+            currentPage = homeState.currentPage,
+            totalPages = homeState.displayTotalPages,
+            onDismiss = { showPageJumpDialog = false },
+            onJumpToPage = { page ->
+                showPageJumpDialog = false
+                onJumpToPage(page)
+            }
+        )
+    }
+}
+
+@Composable
+private fun PageJumpDialog(
+    currentPage: Int,
+    totalPages: Int,
+    onDismiss: () -> Unit,
+    onJumpToPage: (Int) -> Unit
+) {
+    var pageInput by remember(currentPage) { mutableStateOf(currentPage.toString()) }
+    val parsedPage = pageInput.trim().toIntOrNull()
+    val canSubmitInput = parsedPage != null && parsedPage >= 1 &&
+        (totalPages <= 1 || parsedPage <= totalPages)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "快速翻页 (共 $totalPages 页)",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "快速翻页 (共 $total 页)",
-                    style = MaterialTheme.typography.titleLarge
+                    text = "可直接输入页码跳转，或在下方选择页码。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "选择已浏览页码快速跳转，或点击下一页继续探索更多壁纸。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val pages = (1..total).toList()
-                    pages.chunked(4).forEach { rowPages ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowPages.forEach { pageNum ->
-                                val isSelected = pageNum == homeState.currentPage
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            showPageJumpDialog = false
-                                            onJumpToPage(pageNum)
-                                        }
-                                        .testTag("jump_page_$pageNum"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "第 $pageNum 页",
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = FontWeight.SemiBold
-                                            ),
-                                            color = if (isSelected) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            }
-                                        )
-                                    }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = pageInput,
+                        onValueChange = { raw ->
+                            pageInput = raw.filter { it.isDigit() }
+                        },
+                        label = { Text("输入页码") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Go
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onGo = {
+                                if (parsedPage != null && parsedPage >= 1) {
+                                    onJumpToPage(parsedPage.coerceAtMost(totalPages.coerceAtLeast(1)))
                                 }
                             }
-                            repeat(4 - rowPages.size) {
-                                Spacer(modifier = Modifier.weight(1f))
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("jump_page_input")
+                    )
+                    Button(
+                        onClick = {
+                            if (parsedPage != null && parsedPage >= 1) {
+                                onJumpToPage(parsedPage.coerceAtMost(totalPages.coerceAtLeast(1)))
+                            }
+                        },
+                        enabled = canSubmitInput,
+                        modifier = Modifier
+                            .height(52.dp)
+                            .testTag("jump_page_confirm_button")
+                    ) {
+                        Text("跳转")
+                    }
+                }
+
+                val dialogGridState = rememberLazyGridState(
+                    initialFirstVisibleItemIndex = (currentPage - 1).coerceAtLeast(0)
+                )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    state = dialogGridState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 240.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(count = totalPages, key = { it + 1 }) { index ->
+                        val pageNum = index + 1
+                        val isSelected = pageNum == currentPage
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onJumpToPage(pageNum) }
+                                .testTag("jump_page_$pageNum"),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "$pageNum",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPageJumpDialog = false }) {
-                    Text("关闭")
-                }
             }
-        )
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("关闭")
+            }
+        }
+    )
 }
