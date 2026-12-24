@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,12 +26,11 @@ import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -316,22 +317,38 @@ fun PaginationBar(
                 )
             }
 
-            FilledTonalIconButton(
+            OutlinedButton(
                 onClick = onRefreshClick,
                 enabled = !isLoading,
                 shape = RoundedCornerShape(10.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (!isLoading) {
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    }
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 modifier = Modifier
-                    .size(34.dp)
+                    .widthIn(min = 68.dp)
+                    .height(34.dp)
                     .testTag("home_refresh_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = "刷新当前页",
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = "刷新",
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1
                 )
             }
         }

@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import com.example.data.model.MAX_API_HISTORY
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -51,15 +50,18 @@ interface ApiHistoryDao {
     @Query("SELECT * FROM api_history ORDER BY lastUsedAt DESC")
     fun getAllHistory(): Flow<List<ApiHistoryEntity>>
 
+    @Query("SELECT * FROM api_history ORDER BY lastUsedAt DESC")
+    suspend fun getAllHistoryOnce(): List<ApiHistoryEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertHistory(entry: ApiHistoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAllHistory(entries: List<ApiHistoryEntity>)
 
     @Query("DELETE FROM api_history WHERE url = :url")
     suspend fun deleteByUrl(url: String)
 
     @Query("DELETE FROM api_history")
     suspend fun clearAll()
-
-    @Query("DELETE FROM api_history WHERE url NOT IN (SELECT url FROM api_history ORDER BY lastUsedAt DESC LIMIT :limit)")
-    suspend fun trimToLimit(limit: Int = MAX_API_HISTORY)
 }

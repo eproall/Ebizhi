@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil.ImageLoader
@@ -393,6 +394,35 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             repository.clearApiHistory()
             _messages.emit("已清空历史记录")
+        }
+    }
+
+    fun exportApiHistory(uri: Uri) {
+        viewModelScope.launch {
+            repository.exportApiHistoryToUri(uri)
+                .onSuccess { count ->
+                    _messages.emit("已导出 $count 条 API 历史记录备份")
+                }
+                .onFailure { err ->
+                    _messages.emit("导出失败：${err.message ?: "未知错误"}")
+                }
+        }
+    }
+
+    fun importApiHistory(uri: Uri) {
+        viewModelScope.launch {
+            repository.importApiHistoryFromUri(uri)
+                .onSuccess { result ->
+                    val message = if (result.skippedCount > 0) {
+                        "已导入 ${result.importedCount} 条 API 历史记录（跳过 ${result.skippedCount} 条无效地址）"
+                    } else {
+                        "已导入 ${result.importedCount} 条 API 历史记录"
+                    }
+                    _messages.emit(message)
+                }
+                .onFailure { err ->
+                    _messages.emit("导入失败：${err.message ?: "未知错误"}")
+                }
         }
     }
 

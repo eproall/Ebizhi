@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +32,8 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.AlertDialog
@@ -65,7 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ApiHistoryEntity
 import com.example.data.model.DEFAULT_WALLPAPER_API
-import com.example.data.model.MAX_API_HISTORY
 import com.example.data.model.ThemeMode
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,12 +85,30 @@ fun SettingsScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onApplyApiUrl: (String) -> Unit,
     onDeleteHistoryItem: (String) -> Unit,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    onImportHistory: (Uri) -> Unit,
+    onExportHistory: (Uri) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
     var apiInput by rememberSaveable { mutableStateOf(activeApiUrl) }
     var isInputDirty by rememberSaveable { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            onExportHistory(uri)
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportHistory(uri)
+        }
+    }
 
     LaunchedEffect(activeApiUrl) {
         if (!isInputDirty) {
@@ -96,6 +118,10 @@ fun SettingsScreen(
 
     val timeFormatter = remember {
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+    }
+
+    val exportNameFormatter = remember {
+        SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault())
     }
 
     Scaffold(
@@ -336,7 +362,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "输入历史记录 (${apiHistory.size}/$MAX_API_HISTORY)",
+                                text = "输入历史记录 (${apiHistory.size} 条)",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
@@ -352,6 +378,64 @@ fun SettingsScreen(
                     }
                 }
 
+                // API History Backup Import / Export Actions
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("api_history_import_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FileDownload,
+                                contentDescription = "导入 API 历史记录备份",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "导入备份",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val fileName = "shiguang_api_history_${exportNameFormatter.format(Date())}.json"
+                                exportLauncher.launch(fileName)
+                            },
+                            enabled = apiHistory.isNotEmpty(),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("api_history_export_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FileUpload,
+                                contentDescription = "导出 API 历史记录备份",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "导出备份",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 if (apiHistory.isEmpty()) {
                     item {
                         Surface(
@@ -360,7 +444,7 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "暂无历史记录，应用新的 API 地址后会自动保存于此，最多保留 100 条。",
+                                text = "暂无历史记录，应用新的 API 地址后会自动保存于此，无数量上限。也支持导入备份文件。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(16.dp)

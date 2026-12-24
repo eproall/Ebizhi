@@ -4,7 +4,6 @@ import java.util.Locale
 
 const val DEFAULT_WALLPAPER_API = "https://imgapi.cn/api.php?zd=mobile&fl=suiji"
 const val PAGE_SIZE = 10
-const val MAX_API_HISTORY = 100
 
 enum class ThemeMode(val storageValue: String, val label: String) {
     SYSTEM("system", "跟随手机"),

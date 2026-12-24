@@ -426,7 +426,9 @@ fun WallpaperApp(
                                     onSelectTheme = { mode -> viewModel.setThemeMode(mode) },
                                     onApplyApiUrl = { url -> viewModel.applyApiUrl(url) },
                                     onDeleteHistoryItem = { url -> viewModel.deleteApiHistory(url) },
-                                    onClearHistory = { viewModel.clearApiHistory() }
+                                    onClearHistory = { viewModel.clearApiHistory() },
+                                    onImportHistory = { uri -> viewModel.importApiHistory(uri) },
+                                    onExportHistory = { uri -> viewModel.exportApiHistory(uri) }
                                 )
                             }
 

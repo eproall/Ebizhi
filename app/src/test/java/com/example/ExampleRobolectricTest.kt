@@ -7,7 +7,6 @@ import com.example.data.local.ApiHistoryEntity
 import com.example.data.local.AppDatabase
 import com.example.data.local.FavoriteWallpaperEntity
 import com.example.data.local.PreferencesManager
-import com.example.data.model.MAX_API_HISTORY
 import com.example.data.model.ThemeMode
 import com.example.data.model.WallpaperItem
 import com.example.data.remote.WallpaperApiClient
@@ -60,28 +59,57 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `api history trims cleanly to 100 entries`() = runTest {
+    fun `api history stores more than 100 entries without limit`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
         try {
             val dao = db.apiHistoryDao()
-            for (i in 1..105) {
-                dao.upsertHistory(
-                    ApiHistoryEntity(
-                        url = "https://example.com/api/$i",
-                        lastUsedAt = i.toLong()
-                    )
+            val entries = (1..150).map { i ->
+                ApiHistoryEntity(
+                    url = "https://example.com/api/$i",
+                    lastUsedAt = i.toLong()
                 )
             }
-            dao.trimToLimit(MAX_API_HISTORY)
-            val all = dao.getAllHistory().first()
-            assertEquals(100, all.size)
-            assertEquals("https://example.com/api/105", all.first().url)
+            dao.upsertAllHistory(entries)
+            val all = dao.getAllHistoryOnce()
+            assertEquals(150, all.size)
+            assertEquals("https://example.com/api/150", all.first().url)
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun `api history backup json round trips and supports plain text with dedupe`() {
+        val original = listOf(
+            ApiHistoryEntity(url = "https://example.com/a", lastUsedAt = 1000L),
+            ApiHistoryEntity(url = "https://example.com/b", lastUsedAt = 2000L)
+        )
+        val json = WallpaperRepository.encodeApiHistoryBackupJson(original, "https://example.com/b")
+        val (parsed, skipped, total) = WallpaperRepository.parseApiHistoryBackup(json)
+        assertEquals(2, total)
+        assertEquals(0, skipped)
+        assertEquals(2, parsed.size)
+        assertEquals("https://example.com/a", parsed[0].url)
+        assertEquals(1000L, parsed[0].lastUsedAt)
+        assertEquals("https://example.com/b", parsed[1].url)
+        assertEquals(2000L, parsed[1].lastUsedAt)
+
+        val plainText = """
+            # comment line
+            https://example.com/c
+            example.com/d
+            https://example.com/c
+            http://
+        """.trimIndent()
+        val (textParsed, textSkipped, textTotal) = WallpaperRepository.parseApiHistoryBackup(plainText)
+        assertEquals(4, textTotal)
+        assertEquals(1, textSkipped)
+        assertEquals(2, textParsed.size)
+        assertEquals("https://example.com/c", textParsed[0].url)
+        assertEquals("https://example.com/d", textParsed[1].url)
     }
 
     @Test

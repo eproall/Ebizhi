@@ -14,7 +14,6 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.FavoriteWallpaperEntity
 import com.example.data.local.PreferencesManager
 import com.example.data.model.DEFAULT_WALLPAPER_API
-import com.example.data.model.MAX_API_HISTORY
 import com.example.data.model.PageFetchResult
 import com.example.data.model.ThemeMode
 import com.example.data.model.WallpaperItem
@@ -27,10 +26,20 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.charset.StandardCharsets
 import kotlin.math.max
+
+data class ApiHistoryImportResult(
+    val importedCount: Int,
+    val skippedCount: Int,
+    val totalInFile: Int
+)
 
 class WallpaperRepository(
     private val context: Context,
@@ -115,16 +124,11 @@ class WallpaperRepository(
 
     suspend fun applyApiUrl(rawUrl: String): Result<String> {
         val trimmed = rawUrl.trim()
-        val normalized = when {
-            trimmed.isBlank() -> return Result.failure(IllegalArgumentException("请输入图片 API 地址"))
-            trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-            else -> "https://$trimmed"
+        if (trimmed.isBlank()) {
+            return Result.failure(IllegalArgumentException("请输入图片 API 地址"))
         }
-
-        val parsed = normalized.toHttpUrlOrNull()
-        if (parsed == null || (parsed.scheme != "http" && parsed.scheme != "https") || parsed.host.isBlank()) {
-            return Result.failure(IllegalArgumentException("请输入有效的图片 API 地址（如 https://...）"))
-        }
+        val normalized = normalizeAndValidateApiUrl(trimmed)
+            ?: return Result.failure(IllegalArgumentException("请输入有效的图片 API 地址（如 https://...）"))
 
         preferencesManager.setActiveApiUrl(normalized)
         historyDao.upsertHistory(
@@ -133,7 +137,6 @@ class WallpaperRepository(
                 lastUsedAt = System.currentTimeMillis()
             )
         )
-        historyDao.trimToLimit(MAX_API_HISTORY)
         return Result.success(normalized)
     }
 
@@ -143,6 +146,177 @@ class WallpaperRepository(
 
     suspend fun clearApiHistory() {
         historyDao.clearAll()
+    }
+
+    suspend fun exportApiHistoryToUri(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
+        runCancellableCatching {
+            val entries = historyDao.getAllHistoryOnce()
+            val currentActive = preferencesManager.activeApiUrlFlow.first()
+            val json = encodeApiHistoryBackupJson(entries, currentActive)
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+            } ?: throw IOException("无法写入备份文件")
+            entries.size
+        }
+    }
+
+    suspend fun importApiHistoryFromUri(uri: Uri): Result<ApiHistoryImportResult> = withContext(Dispatchers.IO) {
+        runCancellableCatching {
+            val rawText = context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_BACKUP_FILE_BYTES) {
+                        throw IllegalArgumentException("备份文件过大（超过 5 MB）")
+                    }
+                    out.write(buffer, 0, read)
+                }
+                out.toString(StandardCharsets.UTF_8.name())
+            } ?: throw IOException("无法读取备份文件")
+
+            val (validEntries, skippedCount, totalInFile) = parseApiHistoryBackup(rawText)
+            if (validEntries.isEmpty()) {
+                throw IllegalArgumentException("备份文件中未找到有效的 API 地址")
+            }
+            historyDao.upsertAllHistory(validEntries)
+            ApiHistoryImportResult(
+                importedCount = validEntries.size,
+                skippedCount = skippedCount,
+                totalInFile = totalInFile
+            )
+        }
+    }
+
+    companion object {
+        private const val BACKUP_FORMAT_VERSION = 1
+        private const val MAX_BACKUP_FILE_BYTES = 5 * 1024 * 1024
+
+        fun normalizeAndValidateApiUrl(rawUrl: String): String? {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isBlank()) return null
+            val normalized = when {
+                trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+                else -> "https://$trimmed"
+            }
+            val parsed = normalized.toHttpUrlOrNull() ?: return null
+            if ((parsed.scheme != "http" && parsed.scheme != "https") || parsed.host.isBlank()) {
+                return null
+            }
+            return normalized
+        }
+
+        fun encodeApiHistoryBackupJson(
+            entries: List<ApiHistoryEntity>,
+            activeApiUrl: String = ""
+        ): String {
+            val historyArray = JSONArray()
+            entries.forEach { entry ->
+                historyArray.put(
+                    JSONObject().apply {
+                        put("url", entry.url)
+                        put("lastUsedAt", entry.lastUsedAt)
+                    }
+                )
+            }
+            return JSONObject().apply {
+                put("version", BACKUP_FORMAT_VERSION)
+                put("app", "神鬼在世")
+                put("exportedAt", System.currentTimeMillis())
+                if (activeApiUrl.isNotBlank()) {
+                    put("activeApiUrl", activeApiUrl)
+                }
+                put("history", historyArray)
+            }.toString(2)
+        }
+
+        fun parseApiHistoryBackup(
+            rawText: String,
+            fallbackTimestamp: Long = System.currentTimeMillis()
+        ): Triple<List<ApiHistoryEntity>, Int, Int> {
+            val trimmed = rawText.removePrefix("\uFEFF").trim()
+            if (trimmed.isEmpty()) {
+                return Triple(emptyList(), 0, 0)
+            }
+
+            val deduped = linkedMapOf<String, Long>()
+            var skippedCount = 0
+            var totalInFile = 0
+
+            fun recordCandidate(rawUrl: String?, rawTimestamp: Long?) {
+                val candidate = rawUrl?.trim().orEmpty()
+                if (candidate.isEmpty()) return
+                totalInFile++
+                val normalized = normalizeAndValidateApiUrl(candidate)
+                if (normalized == null) {
+                    skippedCount++
+                    return
+                }
+                val ts = rawTimestamp?.takeIf { it > 0L } ?: fallbackTimestamp
+                val existing = deduped[normalized]
+                if (existing == null || ts > existing) {
+                    deduped[normalized] = ts
+                }
+            }
+
+            fun parseJsonArray(array: JSONArray) {
+                for (i in 0 until array.length()) {
+                    when (val elem = array.opt(i)) {
+                        is String -> recordCandidate(elem, fallbackTimestamp - i)
+                        is JSONObject -> {
+                            val url = elem.optString("url")
+                            val lastUsedAt = if (elem.has("lastUsedAt")) {
+                                elem.optLong("lastUsedAt", fallbackTimestamp - i)
+                            } else {
+                                fallbackTimestamp - i
+                            }
+                            recordCandidate(url, lastUsedAt)
+                        }
+                    }
+                }
+            }
+
+            val parsedAsJson = when {
+                trimmed.startsWith("{") -> runCatching {
+                    val root = JSONObject(trimmed)
+                    val historyArray = root.optJSONArray("history")
+                    if (historyArray != null) {
+                        parseJsonArray(historyArray)
+                    } else {
+                        val fallbackUrl = root.optString("activeApiUrl")
+                        if (fallbackUrl.isNotBlank()) {
+                            recordCandidate(fallbackUrl, fallbackTimestamp)
+                        }
+                    }
+                    true
+                }.getOrDefault(false)
+
+                trimmed.startsWith("[") -> runCatching {
+                    parseJsonArray(JSONArray(trimmed))
+                    true
+                }.getOrDefault(false)
+
+                else -> false
+            }
+
+            if (!parsedAsJson) {
+                trimmed.lineSequence().forEachIndexed { index, line ->
+                    val clean = line.trim()
+                    if (clean.isNotEmpty() && !clean.startsWith("#")) {
+                        recordCandidate(clean, fallbackTimestamp - index)
+                    }
+                }
+            }
+
+            val entities = deduped.entries.map { (url, ts) ->
+                ApiHistoryEntity(url = url, lastUsedAt = ts)
+            }
+            return Triple(entities, skippedCount, totalInFile)
+        }
     }
 
     suspend fun downloadOriginalToGallery(item: WallpaperItem): Result<String> = withContext(Dispatchers.IO) {
